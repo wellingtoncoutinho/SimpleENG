@@ -3,6 +3,7 @@ import {
   Calendar,
   PlusCircle,
   Zap,
+  BookOpen,
   Sun,
   Moon,
   Award,
@@ -13,6 +14,7 @@ import {
 import { LessonPayload } from './types/lesson';
 import { UserProfile, DEFAULT_USER } from './types/user';
 import { WeeklyPlan, LessonBlock } from './types/weeklyPlan';
+import { VerbTenseId, VerbTensesProgressMap } from './types/verbTenses';
 import { BENCHMARK_DATING_LESSON } from './data/presetLessons';
 import { buildWeeklyPlan, isPlanDeprecated, upgradePlanExercises } from './utils/curriculumBuilder';
 import { WeeklyPlannerView } from './components/WeeklyPlannerView';
@@ -20,6 +22,7 @@ import { WeeklyPlanCreator } from './components/WeeklyPlanCreator';
 import { LessonGenerator } from './components/LessonGenerator';
 import { LessonPlayer } from './components/LessonPlayer';
 import { TellYourDayView } from './components/TellYourDayView';
+import { VerbTensesView } from './components/VerbTensesView';
 import { LearnerMascot } from './components/LearnerMascot';
 import { BrandLogo } from './components/BrandLogo';
 import { StreakBadge } from './components/StreakBadge';
@@ -37,7 +40,7 @@ import {
   loadWeeklyPlanFromCloud,
 } from './services/authService';
 
-type AppView = 'weekly_planner' | 'weekly_creator' | 'generator' | 'player' | 'tell_your_day';
+type AppView = 'weekly_planner' | 'weekly_creator' | 'generator' | 'verb_tenses' | 'player' | 'tell_your_day';
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -63,6 +66,48 @@ export default function App() {
     dayIndex: number;
     blockId: string;
   } | null>(null);
+
+  // Verb Tenses Study Progress (persisted in localStorage)
+  const [verbTensesProgress, setVerbTensesProgress] = useState<VerbTensesProgressMap>(() => {
+    try {
+      const saved = localStorage.getItem('simpleeng_verb_tenses_progress');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+
+  const handleUpdateVerbProgress = (
+    moduleId: VerbTenseId,
+    update: Partial<{
+      lessonRead: boolean;
+      completedCount: number;
+      bestAccuracy: number;
+      lastPracticedAt: string;
+    }>
+  ) => {
+    setVerbTensesProgress((prev) => {
+      const current = prev[moduleId] || {
+        lessonRead: false,
+        completedCount: 0,
+        bestAccuracy: 0,
+      };
+      const next: VerbTensesProgressMap = {
+        ...prev,
+        [moduleId]: {
+          ...current,
+          ...update,
+        },
+      };
+      try {
+        localStorage.setItem('simpleeng_verb_tenses_progress', JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
 
   // Dark Mode State
   const [isDark, setIsDark] = useState<boolean>(() => {
@@ -476,6 +521,22 @@ export default function App() {
                 <span>{t.navQuickPractice}</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  soundEffects.playTap();
+                  setCurrentView('verb_tenses');
+                }}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 ${
+                  currentView === 'verb_tenses'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 text-violet-500" />
+                <span>{t.navVerbTenses}</span>
+              </button>
+
               {!user.isAuthenticated && (
                 <button
                   type="button"
@@ -572,22 +633,22 @@ export default function App() {
 
       {/* Mobile Sub-Navigation Bar */}
       {currentView !== 'player' && (
-        <div className="md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b-2 border-slate-200/80 dark:border-slate-800 px-4 py-2 sticky top-14 z-20">
-          <nav className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200/70 dark:border-slate-700">
+        <div className="md:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b-2 border-slate-200/80 dark:border-slate-800 px-3 py-2 sticky top-14 z-20">
+          <nav className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200/70 dark:border-slate-700">
             <button
               type="button"
               onClick={() => {
                 soundEffects.playTap();
                 setCurrentView('weekly_planner');
               }}
-              className={`py-1.5 px-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 ${
                 currentView === 'weekly_planner'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{t.navWeeklyPlanShort}</span>
+              <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+              <span className="truncate">{t.navWeeklyPlanShort}</span>
             </button>
 
             <button
@@ -596,14 +657,14 @@ export default function App() {
                 soundEffects.playTap();
                 setCurrentView('weekly_creator');
               }}
-              className={`py-1.5 px-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 ${
                 currentView === 'weekly_creator'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              <PlusCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>{t.navNewLesson}</span>
+              <PlusCircle className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 flex-shrink-0" />
+              <span className="truncate">{t.navNewLesson}</span>
             </button>
 
             <button
@@ -612,14 +673,30 @@ export default function App() {
                 soundEffects.playTap();
                 setCurrentView('generator');
               }}
-              className={`py-1.5 px-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+              className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 ${
                 currentView === 'generator'
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              <Zap className="w-3.5 h-3.5 text-amber-500" />
-              <span>{t.navQuickPracticeShort}</span>
+              <Zap className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+              <span className="truncate">{t.navQuickPracticeShort}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                soundEffects.playTap();
+                setCurrentView('verb_tenses');
+              }}
+              className={`py-1.5 px-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                currentView === 'verb_tenses'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              <BookOpen className="w-3.5 h-3.5 text-violet-500 flex-shrink-0" />
+              <span className="truncate">{t.navVerbTensesShort}</span>
             </button>
           </nav>
         </div>
@@ -661,6 +738,23 @@ export default function App() {
             onOpenProfile={() => setShowProfileModal(true)}
             onSwitchToWeeklyPlanner={() => setCurrentView('weekly_planner')}
             lang={lang}
+          />
+        )}
+
+        {/* VIEW 3.2: Verb Tenses Study & Conjugation Practice */}
+        {currentView === 'verb_tenses' && (
+          <VerbTensesView
+            lang={lang}
+            progress={verbTensesProgress}
+            onUpdateProgress={handleUpdateVerbProgress}
+            onAwardXp={(earned) => {
+              handleUpdateUser({
+                ...user,
+                totalXp: (user.totalXp || 0) + earned,
+                lessonsCompleted: (user.lessonsCompleted || 0) + 1,
+                streakDays: Math.max(1, user.streakDays || 0),
+              });
+            }}
           />
         )}
 
